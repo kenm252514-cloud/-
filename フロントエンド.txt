@@ -1,0 +1,103 @@
+npm create vite@latest frontend -- --template react-ts
+cd frontend
+npm install
+npm install axios @mantine/core @mantine/hooks @tanstack/react-query
+
+[src/App.tsx]
+
+import {
+  Container, TextInput, Button, List, Text, Group, Paper
+} from '@mantine/core';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import axios from 'axios';
+
+const queryClient = new QueryClient();
+const API_URL = 'http://localhost:8000';
+
+type Todo = {
+  id: number;
+  text: string;
+};
+
+function TodoApp() {
+  const [text, setText] = useState('');
+  const [idCounter, setIdCounter] = useState(1);
+  const queryClient = useQueryClient();
+
+  // 取得
+  const { data: todos, isLoading } = useQuery<Todo[]>({
+    queryKey: ['todos'],
+    queryFn: async () => {
+      const res = await axios.get(`${API_URL}/todos`);
+      return res.data;
+    }
+  });
+
+  // 追加
+  const addTodo = useMutation({
+    mutationFn: (todo: Todo) => axios.post(`${API_URL}/todos`, todo),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['todos'] });
+    }
+  });
+
+  // 削除
+  const deleteTodo = useMutation({
+    mutationFn: (id: number) => axios.delete(`${API_URL}/todos/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['todos'] });
+    }
+  });
+
+  const handleAdd = () => {
+    if (text.trim() !== '') {
+      addTodo.mutate({ id: idCounter, text });
+      setIdCounter(idCounter + 1);
+      setText('');
+    }
+  };
+
+  return (
+    <Container size="sm" mt="xl">
+      <Paper p="md" shadow="sm" withBorder>
+        <Text size="xl" weight={500}>📝 Todo リスト</Text>
+
+        <Group mt="md">
+          <TextInput
+            placeholder="やることを入力..."
+            value={text}
+            onChange={(e) => setText(e.currentTarget.value)}
+            style={{ flex: 1 }}
+          />
+          <Button onClick={handleAdd}>追加</Button>
+        </Group>
+
+        {isLoading ? (
+          <Text mt="md">読み込み中...</Text>
+        ) : (
+          <List spacing="xs" mt="md">
+            {todos?.map((todo) => (
+              <List.Item key={todo.id}>
+                <Group position="apart">
+                  <Text>{todo.text}</Text>
+                  <Button color="red" size="xs" onClick={() => deleteTodo.mutate(todo.id)}>
+                    削除
+                  </Button>
+                </Group>
+              </List.Item>
+            ))}
+          </List>
+        )}
+      </Paper>
+    </Container>
+  );
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TodoApp />
+    </QueryClientProvider>
+  );
+}
